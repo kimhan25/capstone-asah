@@ -12,6 +12,9 @@ Kasir mendukung diskon per nota (persentase atau nominal rupiah) dengan alasan, 
 mengembalikan stok ke batch asal. Keduanya dicatat ke antrean tinjauan owner. Riwayat menyediakan ekspor CSV
 dengan filter tanggal WIB, cabang, dan status. Nota manual/susulan menyimpan referensi asli, waktu penjualan,
 alasan, serta waktu pencatatan, lalu mengurangi stok dan masuk tinjauan owner.
+Nota susulan dibatasi maksimal 30 hari ke belakang dari waktu pencatatan dan tidak boleh di masa depan.
+Batas diterapkan pada form dan API. Kunci transaksi kasir tetap dapat dibuat lewat Web Crypto saat aplikasi
+dibuka melalui HTTP/IP lokal yang tidak menyediakan `crypto.randomUUID()`.
 Owner dapat membuka `/laporan` untuk rekap penjualan harian/bulanan dan mutasi barang masuk-keluar,
 dengan filter tanggal WIB dan cabang. Total penjualan berasal dari nota selesai setelah diskon; nota void
 dikecualikan. Mutasi mengikuti waktu buku stok, sedangkan nota susulan mengikuti waktu penjualan asli.
