@@ -15,6 +15,9 @@ alasan, serta waktu pencatatan, lalu mengurangi stok dan masuk tinjauan owner.
 Nota susulan dibatasi maksimal 30 hari ke belakang dari waktu pencatatan dan tidak boleh di masa depan.
 Batas diterapkan pada form dan API. Kunci transaksi kasir tetap dapat dibuat lewat Web Crypto saat aplikasi
 dibuka melalui HTTP/IP lokal yang tidak menyediakan `crypto.randomUUID()`.
+Halaman nota tidak ditemukan memakai pesan Indonesia yang sama untuk nota tidak ada dan nota di luar
+akses cabang. Void memuat batch aktif dan batch asal nota, tanpa ikut memuat semua batch historis kosong.
+Status seluruh catatan audit PR #13 ada di `resume_progress/susanta/9-nota-404-void-batch.md`.
 Owner dapat membuka `/laporan` untuk rekap penjualan harian/bulanan dan mutasi barang masuk-keluar,
 dengan filter tanggal WIB dan cabang. Total penjualan berasal dari nota selesai setelah diskon; nota void
 dikecualikan. Mutasi mengikuti waktu buku stok, sedangkan nota susulan mengikuti waktu penjualan asli.
