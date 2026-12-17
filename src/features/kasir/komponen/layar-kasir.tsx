@@ -11,7 +11,7 @@ import { useSiaranStok, useSinkronUlang } from "@/features/stok/realtime";
 import { GalatKlien, panggilApi, pesanGalat } from "@/lib/api-klien";
 import { formatRupiah } from "@/lib/rupiah";
 import { hitungItemKasir } from "../hitung";
-import { hitungDiskonNota } from "../diskon";
+import { hitungDiskonNota, PESAN_DISKON_TIDAK_VALID } from "../diskon";
 import { buatKunciTransaksi } from "../kunci-transaksi";
 import { BATAS_UMUR_NOTA_HARI, batasInputWaktuSusulan, waktuSusulanValid } from "../waktu-susulan";
 import type { DiskonNota, HasilTransaksi, InputTransaksi, ProdukKasir } from "../tipe";
@@ -239,8 +239,8 @@ export function LayarKasir({ cabang, peran }: { cabang: Cabang[]; peran: "admin"
           {jenisDiskon !== "tanpa" ? <>
             <Input label={jenisDiskon === "persen" ? "Persentase diskon (%)" : "Nominal diskon (Rp)"} inputMode={jenisDiskon === "persen" ? "decimal" : "numeric"}
               value={nilaiDiskon} maxLength={jenisDiskon === "persen" ? 6 : 12} disabled={transaksi.isPending} required
-              bantuan={jenisDiskon === "persen" ? "0–100%, maksimal dua angka desimal." : "Masukkan rupiah tanpa titik atau koma."}
-              galat={nilaiDiskon !== "" && ringkasan === null ? "Diskon tidak valid atau melebihi subtotal." : undefined}
+              bantuan={jenisDiskon === "persen" ? "Di bawah 100%, maksimal dua angka desimal." : "Masukkan rupiah tanpa titik atau koma."}
+              galat={nilaiDiskon !== "" && total !== null && ringkasan === null ? PESAN_DISKON_TIDAK_VALID : undefined}
               onChange={(e) => { setNilaiDiskon(e.target.value.replace(",", ".")); resetPermintaan(); }} />
             <Input label="Alasan diskon" value={alasanDiskon} maxLength={100} required={perluAlasan} disabled={transaksi.isPending}
               onChange={(e) => { setAlasanDiskon(e.target.value); resetPermintaan(); }} />

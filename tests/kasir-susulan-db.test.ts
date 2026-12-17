@@ -17,15 +17,16 @@ import { tanggalWIB } from "../src/lib/waktu";
 const url = process.env.DATABASE_URL_UJI;
 describe("nota susulan atomik di MySQL", { skip: !url && "DATABASE_URL_UJI tidak diisi" }, () => {
   let db: PrismaClient, sesi: Sesi;
-  let cabang: number, barang: number, jasa: number;
-  const waktuNota = new Date(Date.now() - 7 * 86400000);
+  let cabang: number, barang: number, jasa: number, kodeCabang: string;
+  const waktuNota = new Date(`${tanggalWIB(Date.now() - 7 * 86400000)}T00:30:00+07:00`);
   const tanggalNota = tanggalWIB(waktuNota);
   const kategori: number[] = [], produk: number[] = [];
   before(async () => {
     db = new PrismaClient({ adapter: new PrismaMariaDb(url!) });
     const kode = randomUUID().slice(0, 8);
     const hash = (await db.pengguna.findFirstOrThrow()).passwordHash;
-    cabang = (await db.cabang.create({ data: { kode: kode.slice(0, 5), nama: `Susulan ${kode}`, alamat: "Fixture otomatis" } })).id;
+    kodeCabang = kode.slice(0, 5);
+    cabang = (await db.cabang.create({ data: { kode: kodeCabang, nama: `Susulan ${kode}`, alamat: "Fixture otomatis" } })).id;
     const a = await db.pengguna.create({ data: { username: `uji.susulan.${kode}`, passwordHash: hash, peran: "admin", cabangId: cabang } });
     sesi = { uid: a.id, username: a.username, peran: "admin", cabangId: cabang };
     for (const tipe of ["barang", "jasa"] as const) {
@@ -96,6 +97,7 @@ describe("nota susulan atomik di MySQL", { skip: !url && "DATABASE_URL_UJI tidak
     const sukses = hasil[index];
     assert.ok(sukses.status === "fulfilled");
     const { hasil: notaBaru, event } = sukses.value;
+    assert.equal(notaBaru.nomor, `TRX-${kodeCabang}-${tanggalNota.slice(2).replaceAll("-", "")}-0001`);
     assert.ok(event.some((e) => e.nama === "tinjauan:baru"));
     const nota = await detailTransaksi(db, sesi, notaBaru.id);
     assert.equal(nota?.nomorManual, "MAN-001");
@@ -103,6 +105,8 @@ describe("nota susulan atomik di MySQL", { skip: !url && "DATABASE_URL_UJI tidak
     assert.equal(nota.alasanSusulan, "Koneksi terputus");
     assert.equal(nota.waktuTransaksi, waktuNota.toISOString());
     assert.ok(nota.dicatatPada && +new Date(nota.dicatatPada) > +new Date(nota.waktuTransaksi));
+    const mutasi = await db.bukuStok.findFirstOrThrow({ where: { refId: notaBaru.nomor, tipe: "jual" } });
+    assert.ok(Math.abs(+mutasi.waktu - +new Date(nota.dicatatPada)) < 60_000);
     assert.equal(nota.detail.find((d) => d.batchId)?.hargaSatuan, "100000");
     assert.equal((await db.stokCabang.findFirstOrThrow({ where: { produkId: barang } })).jumlah, 3);
     assert.equal(await db.stokCabang.count({ where: { produkId: jasa } }), 0);
@@ -114,5 +118,26 @@ describe("nota susulan atomik di MySQL", { skip: !url && "DATABASE_URL_UJI tidak
     assert.equal((await db.stokCabang.findFirstOrThrow({ where: { produkId: barang } })).jumlah, 4);
     // Referensi nota asli tetap unik meskipun nota sistem sudah dibatalkan.
     await assert.rejects(db.$transaction((tx) => simpanTransaksiTx(tx, sesi, cabang, input())), (e: unknown) => typeof e === "object" && e !== null && "code" in e && e.code === "P2002");
+  });
+
+  it("melanjutkan nomor pada tanggal nota WIB dan memakai nomor hari ini untuk transaksi biasa", async () => {
+    const tanggalInput = tanggalWIB(Date.now());
+    const tanggalSusulan = tanggalWIB(+waktuNota - 86400000);
+    const kiriman = { ...input(), perkiraanTotal: "50000", baris: [{ produkId: jasa, jumlah: 1 }] };
+    const prefixSusulan = `TRX-${kodeCabang}-${tanggalSusulan.slice(2).replaceAll("-", "")}`;
+    const susulan = { ...kiriman.susulan!, waktuTransaksi: `${tanggalSusulan}T00:30:00+07:00`, nomorManual: "MAN-002" };
+    const pertama = await db.$transaction((tx) => simpanTransaksiTx(tx, sesi, cabang, { ...kiriman, susulan }));
+    assert.equal(pertama.hasil.nomor, `${prefixSusulan}-0001`);
+    const kedua = await db.$transaction((tx) => simpanTransaksiTx(tx, sesi, cabang, {
+      ...kiriman, idempotencyKey: randomUUID(), susulan: { ...susulan, nomorManual: "MAN-003" },
+    }));
+    assert.equal(kedua.hasil.nomor, `${prefixSusulan}-0002`);
+    const biasa = await db.$transaction((tx) => simpanTransaksiTx(tx, sesi, cabang, {
+      ...kiriman, idempotencyKey: randomUUID(), susulan: undefined,
+    }));
+    const notaBiasa = await db.transaksi.findUniqueOrThrow({ where: { id: biasa.hasil.id } });
+    const nomorHarian = [tanggalInput, tanggalWIB(Date.now())].map((tanggal) => `TRX-${kodeCabang}-${tanggal.slice(2).replaceAll("-", "")}-0001`);
+    assert.ok(nomorHarian.includes(notaBiasa.nomor));
+    assert.equal(notaBiasa.dicatatPada, null);
   });
 });
