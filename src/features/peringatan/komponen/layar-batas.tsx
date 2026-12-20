@@ -141,7 +141,7 @@ function DaftarTerlihat(props: PropsDaftarTerlihat) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-style-body-s text-fg-muted">
-        {awal + 1}–{awal + potongan.length} dari {props.terlihat.length} produk
+        {awal + 1} s.d. {awal + potongan.length} dari {props.terlihat.length} produk
       </p>
       <TabelBatas data={potongan} cabang={props.cabang} isian={props.isian} ubah={props.ubah} />
       <KartuBatas data={potongan} cabang={props.cabang} isian={props.isian} ubah={props.ubah} />

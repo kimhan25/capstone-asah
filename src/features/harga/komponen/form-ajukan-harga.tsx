@@ -4,7 +4,7 @@ import { joiResolver } from "@hookform/resolvers/joi";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { useRef, useState, useTransition, type ReactNode, type SubmitEvent } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -176,6 +176,13 @@ function IsiFormAjukanHarga({ peran, produkAwal, saatTersimpan }: Props & { saat
     resetField("batchId");
   };
 
+  // isSubmitting baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
+  const sedangMengirim = useRef(false);
+  const lepasKunci = () => {
+    sedangMengirim.current = false;
+  };
+  const [sedangPindah, mulaiPindah] = useTransition();
+
   const kirimNilai = async (nilai: InputAjukanHarga) => {
     setGalatUmum(null);
     try {
@@ -185,24 +192,23 @@ function IsiFormAjukanHarga({ peran, produkAwal, saatTersimpan }: Props & { saat
           ? { title: "Harga baru berlaku", description: "Harga jual batch sudah diubah.", type: "success" }
           : { title: "Pengajuan terkirim", description: "Owner akan menerima pemberitahuan.", type: "success" },
       );
-      saatTersimpan();
-      router.push(`/harga/${hasil.id}`);
+      // Form lama tetap tampil sampai halaman detail siap, jadi form kosong tidak terlihat sekilas.
+      mulaiPindah(() => {
+        saatTersimpan();
+        router.push(`/harga/${hasil.id}`);
+      });
     } catch (galat) {
       setGalatUmum(terapkanGalatServer(galat, KOLOM_FORM, (k, pesan) => setError(k, { message: pesan })));
+      lepasKunci();
     }
   };
 
-  // isSubmitting baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
-  const sedangMengirim = useRef(false);
   const kirim = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (sedangMengirim.current) return;
     sedangMengirim.current = true;
-    try {
-      await handleSubmit(kirimNilai)(e);
-    } finally {
-      sedangMengirim.current = false;
-    }
+    // Kunci dilepas saat isian tidak sah atau server menolak, bukan setelah sukses, supaya data tidak terkirim ganda.
+    await handleSubmit(kirimNilai, lepasKunci)(e);
   };
 
   return (
@@ -253,7 +259,7 @@ function IsiFormAjukanHarga({ peran, produkAwal, saatTersimpan }: Props & { saat
           batch={cariBatch(batch.data, batchId)}
           hargaBaru={hargaBaru}
           sudahOwner={sudahOwner}
-          sedangMengirim={formState.isSubmitting}
+          sedangMengirim={formState.isSubmitting || sedangPindah}
           galatUmum={galatUmum}
         />
       </form>

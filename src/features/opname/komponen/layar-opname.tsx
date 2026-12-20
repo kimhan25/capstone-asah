@@ -3,7 +3,7 @@
 import { ArrowRightIcon, ClipboardListIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import type { Peran } from "@/features/auth/peran";
@@ -66,22 +66,30 @@ function KotakOpnameTerbuka({ o }: { o: OpnameRingkasDto }) {
 function TombolOpnameBaru() {
   const router = useRouter();
   const buat = useBuatOpname();
+  const [sedangPindah, mulaiPindah] = useTransition();
+  const sibuk = buat.isPending || sedangPindah;
 
+  // isPending baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
+  const sedangMembuat = useRef(false);
   const buatBaru = async () => {
+    if (sedangMembuat.current) return;
+    sedangMembuat.current = true;
     try {
       const hasil = await buat.mutateAsync();
-      router.push(`/opname/${hasil.id}`);
+      mulaiPindah(() => router.push(`/opname/${hasil.id}`));
     } catch (e) {
       toast.add({ title: "Opname gagal dibuat", description: pesanGalat(e), type: "error" });
       const idTerbuka = e instanceof GalatKlien ? e.detail?.opnameId : undefined;
-      if (idTerbuka) router.push(`/opname/${idTerbuka}`);
+      if (idTerbuka) mulaiPindah(() => router.push(`/opname/${idTerbuka}`));
+    } finally {
+      sedangMembuat.current = false;
     }
   };
 
   return (
-    <Button className="h-11" disabled={buat.isPending} onClick={buatBaru}>
+    <Button className="h-11" disabled={sibuk} onClick={buatBaru}>
       <PlusIcon aria-hidden />
-      {buat.isPending ? "Membuat..." : "Opname baru"}
+      {sibuk ? "Membuat..." : "Opname baru"}
     </Button>
   );
 }
