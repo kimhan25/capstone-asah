@@ -4,7 +4,7 @@ import { joiResolver } from "@hookform/resolvers/joi";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   FormProvider,
   useFieldArray,
@@ -115,19 +115,23 @@ function IsiFormBarangMasuk({ peran, cabang, produkAwal, saatTersimpan }: Props 
 
   // isPending baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
   const sedangMenyimpan = useRef(false);
+  const [sedangPindah, mulaiPindah] = useTransition();
   const simpanSekarang = async () => {
     if (!ringkasan || sedangMenyimpan.current) return;
     sedangMenyimpan.current = true;
     try {
       const hasil = await simpan.mutateAsync(ringkasan);
       toast.add({ title: "Barang masuk tersimpan", description: hasil.nomor, type: "success" });
-      saatTersimpan();
-      router.push(`/barang-masuk/${hasil.id}`);
+      // Form lama tetap tampil sampai halaman detail siap, jadi form kosong tidak terlihat sekilas.
+      mulaiPindah(() => {
+        saatTersimpan();
+        router.push(`/barang-masuk/${hasil.id}`);
+      });
     } catch (galat) {
       setRingkasan(null);
       const kolom = kolomGalat(fields.length);
       setGalatUmum(terapkanGalatServer(galat, kolom, (k, pesan) => form.setError(k, { message: pesan })));
-    } finally {
+      // Hanya dilepas saat gagal: setelah sukses, klik lagi akan membuat dokumen ganda.
       sedangMenyimpan.current = false;
     }
   };
@@ -139,7 +143,7 @@ function IsiFormBarangMasuk({ peran, cabang, produkAwal, saatTersimpan }: Props 
           nilai={ringkasan}
           peran={peran}
           namaCabang={namaCabangTerpilih(cabang, ringkasan.cabangId)}
-          menyimpan={simpan.isPending}
+          menyimpan={simpan.isPending || sedangPindah}
           kembali={() => setRingkasan(null)}
           simpan={simpanSekarang}
         />

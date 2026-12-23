@@ -3,7 +3,7 @@
 import { joiResolver } from "@hookform/resolvers/joi";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type ReactNode, type SubmitEvent, useEffect, useRef, useState, useTransition } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -66,29 +66,36 @@ function IsiFormProdukBaru({ saatTersimpan }: { saatTersimpan: () => void }) {
     setValue("kode", saranKode.data.kode);
   }, [saranKode.data, kodeDiubahPengguna, setValue]);
 
+  // isSubmitting baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
+  const sedangMenyimpan = useRef(false);
+  const lepasKunci = () => {
+    sedangMenyimpan.current = false;
+  };
+  const [sedangPindah, mulaiPindah] = useTransition();
+
   const simpanNilai = async (nilai: InputProdukBaru) => {
     setGalatUmum(null);
     try {
       const produk = await buat.mutateAsync(nilai);
       toast.add({ title: "Produk tersimpan", description: `${produk.kode} · ${produk.nama}`, type: "success" });
-      saatTersimpan();
-      router.push(`/produk/${produk.id}`);
+      // Form lama tetap tampil sampai halaman detail siap, jadi form kosong tidak terlihat sekilas.
+      mulaiPindah(() => {
+        saatTersimpan();
+        router.push(`/produk/${produk.id}`);
+      });
     } catch (galat) {
       setGalatUmum(terapkanGalatServer(galat, KOLOM_FORM, (k, pesan) => setError(k, { message: pesan })));
+      lepasKunci();
     }
   };
 
-  // isSubmitting baru berubah setelah render ulang; klik kedua yang sangat cepat masih lolos tanpa penanda ini.
-  const sedangMenyimpan = useRef(false);
+  const sibuk = formState.isSubmitting || sedangPindah;
   const simpan = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (sedangMenyimpan.current) return;
     sedangMenyimpan.current = true;
-    try {
-      await handleSubmit(simpanNilai)(e);
-    } finally {
-      sedangMenyimpan.current = false;
-    }
+    // Kunci dilepas saat isian tidak sah atau server menolak, bukan setelah sukses, supaya data tidak terkirim ganda.
+    await handleSubmit(simpanNilai, lepasKunci)(e);
   };
 
   if (kategori.isPending) return <KeadaanMemuat teks="Memuat kategori..." />;
@@ -166,8 +173,8 @@ function IsiFormProdukBaru({ saatTersimpan }: { saatTersimpan: () => void }) {
           <Link href="/produk" className={buttonVariants({ variant: "outline", className: "h-11" })}>
             Batal
           </Link>
-          <Button type="submit" className="h-11" memuat={formState.isSubmitting}>
-            {formState.isSubmitting ? "Menyimpan..." : "Simpan produk"}
+          <Button type="submit" className="h-11" memuat={sibuk}>
+            {sibuk ? "Menyimpan..." : "Simpan produk"}
           </Button>
         </div>
       </form>
